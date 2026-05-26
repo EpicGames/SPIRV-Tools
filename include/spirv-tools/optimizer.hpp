@@ -580,7 +580,11 @@ Optimizer::PassToken CreateCompactIdsPass();
 // * duplicate extended instruction imports;
 // * duplicate types;
 // * duplicate decorations.
-Optimizer::PassToken CreateRemoveDuplicatesPass();
+// UE Change Begin: Strip duplicate decorations (RelaxedPrecision)
+// produced when the loop unroller clones bodies
+Optimizer::PassToken CreateRemoveDuplicatesPass(bool decorations_only = false);
+// UE Change End: Strip duplicate decorations (RelaxedPrecision)
+// produced when the loop unroller clones bodies
 
 // Creates a CFG cleanup pass.
 // This pass removes cruft from the control flow graph of functions that are

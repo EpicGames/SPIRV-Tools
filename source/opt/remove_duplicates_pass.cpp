@@ -28,11 +28,19 @@ namespace spvtools {
 namespace opt {
 
 Pass::Status RemoveDuplicatesPass::Process() {
-  bool modified = RemoveDuplicateCapabilities();
-  modified |= RemoveDuplicateExtensions();
-  modified |= RemoveDuplicatesExtInstImports();
-  modified |= RemoveDuplicateTypes();
+  // UE Change Begin: Strip duplicate decorations (RelaxedPrecision)
+  // produced when the loop unroller clones bodies
+  bool modified = false;
+  if (!decorations_only_)
+  {
+    modified |= RemoveDuplicateCapabilities();
+    modified |= RemoveDuplicateExtensions();
+    modified |= RemoveDuplicatesExtInstImports();
+    modified |= RemoveDuplicateTypes();
+  }
   modified |= RemoveDuplicateDecorations();
+  // UE Change End: Strip duplicate decorations (RelaxedPrecision)
+  // produced when the loop unroller clones bodies
 
   return modified ? Status::SuccessWithChange : Status::SuccessWithoutChange;
 }
