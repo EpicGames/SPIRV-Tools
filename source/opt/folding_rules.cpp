@@ -325,11 +325,39 @@ uint32_t NegateConstant(analysis::ConstantManager* const_mgr,
 }
 
 // Takes the reciprocal of |c|. |c|'s type must be Float or a vector of Float.
-// Returns 0 if the reciprocal is NaN, infinite or subnormal.
+// Returns 0 if the reciprocal is NaN, infinite or subnormal, or if any
+// component of a vector |c| has such a reciprocal.
 uint32_t Reciprocal(analysis::ConstantManager* const_mgr,
                     const analysis::Constant* c) {
   assert(const_mgr && c);
-  assert(c->type()->AsFloat());
+  assert(c->type()->AsFloat() ||
+         (c->type()->AsVector() &&
+          c->type()->AsVector()->element_type()->AsFloat()));
+
+  // UE Change Begin: Support vector of float by recursing per component, so
+  // callers (e.g. ReassociateNestedMulDivFloat) no longer crash with a null
+  // deref when |c| is a VectorConstant.
+  if (c->type()->AsVector() != nullptr) {
+    // A null vector constant is the zero vector; no reciprocal exists.
+    if (c->AsNullConstant() != nullptr) {
+      return 0;
+    }
+    const analysis::VectorConstant* vec_const = c->AsVectorConstant();
+    if (vec_const == nullptr) {
+      return 0;
+    }
+    std::vector<uint32_t> component_ids;
+    component_ids.reserve(vec_const->GetComponents().size());
+    for (const analysis::Constant* comp : vec_const->GetComponents()) {
+      uint32_t comp_id = Reciprocal(const_mgr, comp);
+      if (comp_id == 0) return 0;
+      component_ids.push_back(comp_id);
+    }
+    const analysis::Constant* result_const =
+        const_mgr->GetConstant(c->type(), std::move(component_ids));
+    return const_mgr->GetDefiningInstruction(result_const)->result_id();
+  }
+  // UE Change End
 
   uint32_t width = c->type()->AsFloat()->width();
   assert(width == 32 || width == 64);
