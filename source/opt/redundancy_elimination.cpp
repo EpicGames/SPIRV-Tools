@@ -47,6 +47,14 @@ bool RedundancyEliminationPass::EliminateRedundanciesFrom(
     std::map<uint32_t, uint32_t> value_to_id_map;
   };
   std::vector<State> todo;
+
+  // UE Change Begin: presize vector, saves 50+% on larger shaders
+  // Holds exactly one State per node in the dominator subtree rooted at |bb|. 
+  size_t node_count = 0;
+  for (auto it = bb->df_begin(); it != bb->df_end(); ++it) ++node_count;
+  todo.reserve(node_count);
+  // UE Change End: presize vector, saves 50+% on larger shaders
+
   todo.push_back({bb, std::map<uint32_t, uint32_t>()});
   bool modified = false;
   for (size_t next_node = 0; next_node < todo.size(); next_node++) {
