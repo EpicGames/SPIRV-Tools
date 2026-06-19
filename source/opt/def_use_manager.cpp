@@ -259,6 +259,33 @@ void DefUseManager::EraseUseRecordsOfOperandIds(const Instruction* inst) {
   }
 }
 
+// UE Change Begin: Optimize ReplaceAllUsesWithPredicate
+void DefUseManager::ReplaceUses(uint32_t before_id, uint32_t after_id,
+                                const std::vector<Instruction*>& users) {
+  if (users.empty()) return;
+  // The defs are resolved once here rather than per user (and per operand,
+  // as erasing and re-analyzing each user would do).
+  Instruction* before_def = GetDef(before_id);
+  Instruction* after_def = GetDef(after_id);
+  assert(after_def && "'after_id' is not a registered def.");
+
+  for (Instruction* user : users) {
+    auto iter = inst_to_used_ids_.find(user);
+    if (iter == inst_to_used_ids_.end()) continue;
+    bool used_before_id = false;
+    for (uint32_t& id : iter->second) {
+      if (id == before_id) {
+        id = after_id;
+        used_before_id = true;
+      }
+    }
+    if (!used_before_id) continue;
+    id_to_users_.erase(UserEntry{before_def, user});
+    id_to_users_.insert(UserEntry{after_def, user});
+  }
+}
+// UE Change End: Optimize ReplaceAllUsesWithPredicate
+
 bool CompareAndPrintDifferences(const DefUseManager& lhs,
                                 const DefUseManager& rhs) {
   bool same = true;

@@ -362,14 +362,48 @@ bool IRContext::ReplaceAllUsesWithPredicate(
         }
       });
 
+// UE Change Begin: Optimize ReplaceAllUsesWithPredicate
+ // The def-use records are updated in bulk by DefUseManager::ReplaceUses
+  // after the loop, which is much cheaper than forgetting and re-analyzing
+  // every operand of every user. The other analyses tracked by ForgetUses and
+  // AnalyzeUses still need their per-user update around the operand rewrite,
+  // which these two lambdas replicate (minus the def-use manager part).
+  auto forget_uses_except_def_use = [this](Instruction* user) {
+    if (AreAnalysesValid(kAnalysisDecorations) && user->IsDecoration()) {
+      get_decoration_mgr()->RemoveDecoration(user);
+    }
+    if (AreAnalysesValid(kAnalysisDebugInfo)) {
+      get_debug_info_mgr()->ClearDebugInfo(user);
+    }
+    RemoveFromIdToName(user);
+  };
+  auto analyze_uses_except_def_use = [this](Instruction* user) {
+    if (AreAnalysesValid(kAnalysisDecorations) && user->IsDecoration()) {
+      get_decoration_mgr()->AddDecoration(user);
+    }
+    if (AreAnalysesValid(kAnalysisDebugInfo)) {
+      get_debug_info_mgr()->AnalyzeDebugInst(user);
+    }
+    if (id_to_name_ && (user->opcode() == spv::Op::OpName ||
+                        user->opcode() == spv::Op::OpMemberName)) {
+      id_to_name_->insert({user->GetSingleWordInOperand(0), user});
+    }
+  };
+
+  std::vector<Instruction*> updated_users;
+  updated_users.reserve(uses_to_update.size());
+
   Instruction* prev = nullptr;
-  for (auto p : uses_to_update) {
-    Instruction* user = p.first;
-    uint32_t index = p.second;
+  for (size_t i = 0; i < uses_to_update.size(); ++i) {
+    Instruction* user = uses_to_update[i].first;
+    uint32_t index = uses_to_update[i].second;
     if (prev == nullptr || prev != user) {
-      ForgetUses(user);
+      forget_uses_except_def_use(user);
+      updated_users.push_back(user);
       prev = user;
     }
+// UE Change End: Optimize ReplaceAllUsesWithPredicate
+
     const uint32_t type_result_id_count =
         (user->result_id() != 0) + (user->type_id() != 0);
 
@@ -393,8 +427,20 @@ bool IRContext::ReplaceAllUsesWithPredicate(
       // Make the modification in the instruction.
       user->SetInOperand(in_operand_pos, {after});
     }
-    AnalyzeUses(user);
+
+// UE Change Begin: Optimize ReplaceAllUsesWithPredicate
+    // Re-analyze the user once all of its uses of |before| are updated.
+    // |uses_to_update| keeps all the uses of one user contiguous.
+    if (i + 1 == uses_to_update.size() || uses_to_update[i + 1].first != user) {
+      analyze_uses_except_def_use(user);
+    }
   }
+
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->ReplaceUses(before, after, updated_users);
+  }
+// UE Change End: Optimize ReplaceAllUsesWithPredicate
+
   return true;
 }
 

@@ -185,6 +185,16 @@ class DefUseManager {
   // Erases the records that a given instruction uses its operand ids.
   void EraseUseRecordsOfOperandIds(const Instruction* inst);
 
+// UE Change Begin: Optimize ReplaceAllUsesWithPredicate
+  // Updates the use records to reflect that every use of |before_id| in the
+  // instructions of |users| has been replaced by a use of |after_id|. The
+  // operands of the instructions in |users| must already have been rewritten.
+  // |after_id| must be a registered def. This is much cheaper than erasing and
+  // re-analyzing the use records of every operand of every user.
+  void ReplaceUses(uint32_t before_id, uint32_t after_id,
+                   const std::vector<Instruction*>& users);
+// UE Change End: Optimize ReplaceAllUsesWithPredicate
+
   friend bool CompareAndPrintDifferences(const DefUseManager&,
                                          const DefUseManager&);
 
