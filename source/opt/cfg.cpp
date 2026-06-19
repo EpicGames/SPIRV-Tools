@@ -84,14 +84,34 @@ void CFG::ComputeStructuredOrder(Function* func, BasicBlock* root,
              spv::Capability::Shader) &&
          "This only works on structured control flow");
 
-  // Compute structured successors and do DFS.
-  ComputeStructuredSuccessors(func);
+// UE Change Begin: improve LoopUnroller performance
+  // Compute structured successors and do DFS. For an unscoped traversal (no
+  // |end|) the DFS visits every block, so precompute the whole function in one
+  // sweep. For a scoped traversal (e.g. a single loop) only the blocks between
+  // |root| and |end| are visited, so compute their successors on demand and
+  // memoize them in |block2structured_succs_|, avoiding a full-function pass.
   auto ignore_block = [](cbb_ptr) {};
   auto terminal = [end](cbb_ptr bb) { return bb == end; };
 
-  auto get_structured_successors = [this](const BasicBlock* b) {
-    return &(block2structured_succs_[b]);
-  };
+  std::function<const std::vector<BasicBlock*>*(const BasicBlock*)>
+      get_structured_successors;
+  if (end == nullptr) {
+    ComputeStructuredSuccessors(func);
+    get_structured_successors = [this](const BasicBlock* b) {
+      return &block2structured_succs_[b];
+    };
+  } else {
+    block2structured_succs_.clear();
+    get_structured_successors = [this](const BasicBlock* b) {
+      auto it = block2structured_succs_.find(b);
+      if (it == block2structured_succs_.end()) {
+        it = block2structured_succs_.emplace(b, ComputeStructuredSuccessors(b))
+                 .first;
+      }
+      return &it->second;
+    };
+  }
+// UE Change End: improve LoopUnroller performance
 
   // TODO(greg-lunarg): Get rid of const_cast by making moving const
   // out of the cfa.h prototypes and into the invoking code.
@@ -164,6 +184,29 @@ void CFG::ComputeStructuredSuccessors(Function* func) {
     });
   }
 }
+
+// UE Change Begin: improve LoopUnroller performance
+std::vector<BasicBlock*> CFG::ComputeStructuredSuccessors(const BasicBlock* bb) {
+  std::vector<BasicBlock*> succs;
+
+  // If header, make merge block first successor and continue block second
+  // successor if there is one.
+  uint32_t mbid = bb->MergeBlockIdIfAny();
+  if (mbid != 0) {
+    succs.push_back(block(mbid));
+    uint32_t cbid = bb->ContinueBlockIdIfAny();
+    if (cbid != 0) {
+      succs.push_back(block(cbid));
+    }
+  }
+
+  // Add true successors.
+  bb->ForEachSuccessorLabel(
+      [&succs, this](const uint32_t sbid) { succs.push_back(block(sbid)); });
+
+  return succs;
+}
+// UE Change End: improve LoopUnroller performance
 
 void CFG::ComputePostOrderTraversal(BasicBlock* bb,
                                     std::vector<BasicBlock*>* order,

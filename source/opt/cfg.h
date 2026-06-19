@@ -154,6 +154,16 @@ class CFG {
   // ignored by DFS.
   void ComputeStructuredSuccessors(Function* func);
 
+// UE Change Begin: improve LoopUnroller performance
+  // Computes and returns the structured successors of the single block |bb|
+  // (see above for the definition). ComputeStructuredOrder uses this form for
+  // scoped traversals (those with an |end| block), computing successors on
+  // demand and memoizing them in |block2structured_succs_|, so that only the
+  // blocks actually visited are processed rather than every block in the
+  // function.
+  std::vector<BasicBlock*> ComputeStructuredSuccessors(const BasicBlock* bb);
+// UE Change End: improve LoopUnroller performance
+
   // Computes the post-order traversal of the cfg starting at |bb| skipping
   // nodes in |seen|.  The order of the traversal is appended to |order|, and
   // all nodes in the traversal are added to |seen|.
