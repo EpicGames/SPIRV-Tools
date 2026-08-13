@@ -84,6 +84,9 @@
 #include "source/opt/modify_maximal_reconvergence.h"
 #include "source/opt/null_pass.h"
 #include "source/opt/opextinst_forward_ref_fixup_pass.h"
+// UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+#include "source/opt/fix_image_texel_pointer.h"
+// UE Change End: Fix invalid OpStore to an object of type OpTypeImage
 #include "source/opt/private_to_local_pass.h"
 #include "source/opt/reduce_load_size.h"
 #include "source/opt/redundancy_elimination.h"

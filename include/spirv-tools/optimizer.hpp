@@ -771,6 +771,20 @@ Optimizer::PassToken CreateCodeSinkingPass();
 // match up correctly.  This pass will fix the errors that it can.
 Optimizer::PassToken CreateFixStorageClassPass();
 
+// UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+// Create a pass to make OpImageTexelPointer refer to the variable a descriptor
+// lives in instead of a function-local copy of it.  HLSL lets resources be
+// copied by value, and DXC lowers those copies literally; the copy is normally
+// removed by the SSA rewrite passes, but a variable used by OpImageTexelPointer
+// cannot be promoted, leaving behind a store to an object of type OpTypeImage,
+// which is invalid SPIR-V.  This pass bypasses the copy so that the store
+// becomes dead and is removed by later dead code elimination.
+// Must run after the copy propagation so that the copy is down to a single 
+// store of a plain load, and before the dead code elimination, which removes
+// the store once it is dead.
+Optimizer::PassToken CreateFixImageTexelPointerPass();
+// UE Change End: Fix invalid OpStore to an object of type OpTypeImage
+
 // Creates a graphics robust access pass.
 //
 // This pass injects code to clamp indexed accesses to buffers and internal

@@ -167,6 +167,16 @@ Optimizer& Optimizer::RegisterLegalizationPasses(bool preserve_interface) {
           .RegisterPass(CreateSimplificationPass())
           .RegisterPass(CreateAggressiveDCEPass(preserve_interface))
           .RegisterPass(CreateCopyPropagateArraysPass())
+// UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+          // Bypass function-local copies of descriptors that
+          // are used by OpImageTexelPointer. The passes above cannot promote
+          // such a copy away -- OpImageTexelPointer needs a pointer, not a
+          // value -- which leaves an illegal store to an OpTypeImage object
+          // behind. Must run after the copy propagation above so that the copy
+          // is down to a single store of a plain load, and before the dead code
+          // elimination below, which removes the store once it is dead.
+          .RegisterPass(CreateFixImageTexelPointerPass())
+// UE Change End: Fix invalid OpStore to an object of type OpTypeImage
           // May need loop unrolling here see
           // https://github.com/Microsoft/DirectXShaderCompiler/pull/930
           // Get rid of unused code that contain traces of illegal code
@@ -548,6 +558,10 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
     RegisterPass(CreateCodeSinkingPass());
   } else if (pass_name == "fix-storage-class") {
     RegisterPass(CreateFixStorageClassPass());
+// UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+  } else if (pass_name == "fix-image-texel-pointer") {
+    RegisterPass(CreateFixImageTexelPointerPass());
+// UE Change End: Fix invalid OpStore to an object of type OpTypeImage
   } else if (pass_name == "O") {
     RegisterPerformancePasses(preserve_interface);
   } else if (pass_name == "Os") {
@@ -1129,6 +1143,13 @@ Optimizer::PassToken CreateFixStorageClassPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(
       MakeUnique<opt::FixStorageClass>());
 }
+
+// UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+Optimizer::PassToken CreateFixImageTexelPointerPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::FixImageTexelPointer>());
+}
+// UE Change End: Fix invalid OpStore to an object of type OpTypeImage
 
 Optimizer::PassToken CreateGraphicsRobustAccessPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(

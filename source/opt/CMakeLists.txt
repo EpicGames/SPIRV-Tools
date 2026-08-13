@@ -58,6 +58,9 @@ set(SPIRV_TOOLS_OPT_SOURCES
   eliminate_dead_output_stores_pass.h
   empty_pass.h
   feature_manager.h
+# UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+  fix_image_texel_pointer.h
+# UE Change End: Fix invalid OpStore to an object of type OpTypeImage
   fix_storage_class.h
   flatten_decoration_pass.h
   fold.h
@@ -199,6 +202,9 @@ set(SPIRV_TOOLS_OPT_SOURCES
   eliminate_dead_members_pass.cpp
   eliminate_dead_output_stores_pass.cpp
   feature_manager.cpp
+# UE Change Begin: Fix invalid OpStore to an object of type OpTypeImage
+  fix_image_texel_pointer.cpp
+# UE Change End: Fix invalid OpStore to an object of type OpTypeImage
   fix_storage_class.cpp
   flatten_decoration_pass.cpp
   fold.cpp
