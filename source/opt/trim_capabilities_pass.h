@@ -92,6 +92,9 @@ class TrimCapabilitiesPass : public Pass {
       spv::Capability::ImageMSArray,
       spv::Capability::Int16,
       spv::Capability::Int64,
+      // UE Change Begin: Trim Int64ImageEXT when no 64-bit image type remains
+      spv::Capability::Int64ImageEXT,
+      // UE Change End
       spv::Capability::InterpolationFunction,
       spv::Capability::Linkage,
       spv::Capability::MinLod,
@@ -102,6 +105,9 @@ class TrimCapabilitiesPass : public Pass {
       spv::Capability::Shader,
       spv::Capability::ShaderClockKHR,
       spv::Capability::StorageBuffer16BitAccess,
+      // UE Change Begin: Trim StorageImageExtendedFormats when no image type uses an extended format
+      spv::Capability::StorageImageExtendedFormats,
+      // UE Change End
       spv::Capability::StorageImageReadWithoutFormat,
       spv::Capability::StorageImageWriteWithoutFormat,
       spv::Capability::StorageInputOutput16,

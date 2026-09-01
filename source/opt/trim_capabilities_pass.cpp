@@ -43,6 +43,9 @@ constexpr uint32_t kTypeArrayTypeIndex = 0;
 constexpr uint32_t kOpTypeScalarBitWidthIndex = 0;
 constexpr uint32_t kTypePointerTypeIdInIndex = 1;
 constexpr uint32_t kOpTypeIntSizeIndex = 0;
+// UE Change Begin: Trim Int64ImageEXT when no 64-bit image type remains.
+constexpr uint32_t kOpTypeImageSampledTypeIndex = 0;
+// UE Change End: Trim Int64ImageEXT when no 64-bit image type remains.
 constexpr uint32_t kOpTypeImageDimIndex = 1;
 constexpr uint32_t kOpTypeImageArrayedIndex = kOpTypeImageDimIndex + 2;
 constexpr uint32_t kOpTypeImageMSIndex = kOpTypeImageArrayedIndex + 1;
@@ -362,6 +365,27 @@ static std::optional<spv::Capability> Handler_OpTypeImage_ImageMSArray(
              : std::nullopt;
 }
 
+// UE Change Begin: Trim Int64ImageEXT when no 64-bit image type remains.
+static std::optional<spv::Capability> Handler_OpTypeImage_Int64ImageEXT(
+    const Instruction* instruction) {
+  assert(instruction->opcode() == spv::Op::OpTypeImage &&
+         "This handler only support OpTypeImage opcodes.");
+  const auto* def_use_mgr = instruction->context()->get_def_use_mgr();
+
+  const uint32_t sampled_type_id =
+      instruction->GetSingleWordInOperand(kOpTypeImageSampledTypeIndex);
+  const Instruction* sampled_type = def_use_mgr->GetDef(sampled_type_id);
+
+  if (sampled_type->opcode() != spv::Op::OpTypeInt) {
+    return std::nullopt;
+  }
+
+  return sampled_type->GetSingleWordInOperand(kOpTypeIntSizeIndex) == 64
+             ? std::optional(spv::Capability::Int64ImageEXT)
+             : std::nullopt;
+}
+// UE Change End: Trim Int64ImageEXT when no 64-bit image type remains.
+
 static std::optional<spv::Capability>
 Handler_OpImageRead_StorageImageReadWithoutFormat(
     const Instruction* instruction) {
@@ -425,7 +449,7 @@ Handler_OpImageSparseRead_StorageImageReadWithoutFormat(
 }
 
 // Opcode of interest to determine capabilities requirements.
-constexpr std::array<std::pair<spv::Op, OpcodeHandler>, 14> kOpcodeHandlers{{
+constexpr std::array<std::pair<spv::Op, OpcodeHandler>, 15> kOpcodeHandlers{{
     // clang-format off
     {spv::Op::OpImageRead,                   Handler_OpImageRead_StorageImageReadWithoutFormat},
     {spv::Op::OpImageWrite,                  Handler_OpImageWrite_StorageImageWriteWithoutFormat},
@@ -433,6 +457,9 @@ constexpr std::array<std::pair<spv::Op, OpcodeHandler>, 14> kOpcodeHandlers{{
     {spv::Op::OpTypeFloat,                   Handler_OpTypeFloat_Float16 },
     {spv::Op::OpTypeFloat,                   Handler_OpTypeFloat_Float64 },
     {spv::Op::OpTypeImage,                   Handler_OpTypeImage_ImageMSArray},
+    // UE Change Begin: Trim Int64ImageEXT when no 64-bit image type remains.
+    {spv::Op::OpTypeImage,                   Handler_OpTypeImage_Int64ImageEXT},
+    // UE Change End: Trim Int64ImageEXT when no 64-bit image type remains.
     {spv::Op::OpTypeInt,                     Handler_OpTypeInt_Int16 },
     {spv::Op::OpTypeInt,                     Handler_OpTypeInt_Int64 },
     {spv::Op::OpTypePointer,                 Handler_OpTypePointer_StorageInputOutput16},
