@@ -1009,6 +1009,10 @@ Optimizer::PassToken CreateFusedMultiplyAddPass();
 Optimizer::PassToken CreateAndroidDriverPatchPass();
 // UE Change End: Added support for Android driver patch pass to fix platform specific issues
 
+// UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+Optimizer::PassToken CreatePatchMissingFragmentOutputsPass();
+// UE Change End 
+
 // UE Change Begin: Added support for reducing const arrays to structs
 Optimizer::PassToken CreateReduceConstArrayToStructPass();
 // UE Change End: Added support for reducing const arrays to structs

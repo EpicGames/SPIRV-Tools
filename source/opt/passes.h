@@ -62,6 +62,9 @@
 #include "source/opt/fused_multiply_add_pass.h"
 // UE Change End: Implement a fused-multiply-add pass to reduce the possibility
 // of re-association.
+// UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+#include "source/opt/patch_missing_fragment_outputs_pass.h"
+// UE Change End
 #include "source/opt/graphics_robust_access_pass.h"
 #include "source/opt/if_conversion.h"
 #include "source/opt/inline_exhaustive_pass.h"

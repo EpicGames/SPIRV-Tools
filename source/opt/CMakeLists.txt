@@ -121,6 +121,9 @@ set(SPIRV_TOOLS_OPT_SOURCES
 # UE Change Begin: Convert-Composite-To-Op-Access-Chain-Pass
   convert_composite_to_op_access_chain.h
 # UE Change End: Convert-Composite-To-Op-Access-Chain-Pass
+# UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+  patch_missing_fragment_outputs_pass.h
+# UE Change End
   reduce_load_size.h
   redundancy_elimination.h
   reflect.h
@@ -263,6 +266,9 @@ set(SPIRV_TOOLS_OPT_SOURCES
 # UE Change Begin: Convert-Composite-To-Op-Access-Chain-Pass
   convert_composite_to_op_access_chain.cpp
 # UE Change End: Convert-Composite-To-Op-Access-Chain-Pass
+# UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+  patch_missing_fragment_outputs_pass.cpp
+# UE Change End
   reduce_load_size.cpp
   redundancy_elimination.cpp
   register_pressure.cpp

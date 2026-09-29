@@ -580,6 +580,10 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
     RegisterPass(CreateAndroidDriverPatchPass());
     // UE Change End: Added support for Android driver patch pass to fix platform specific issues
     // possibility of re-association.
+    // UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+  } else if (pass_name == "patch-missing-fragment-outputs") {
+    RegisterPass(CreatePatchMissingFragmentOutputsPass());
+    // UE Change End
 	// UE Change Begin: Added support for reducing const arrays to structs
   } else if (pass_name == "reduce-const-array-to-struct") {
     RegisterPass(CreateReduceConstArrayToStructPass());
@@ -1315,6 +1319,13 @@ Optimizer::PassToken CreateAndroidDriverPatchPass() {
       MakeUnique<opt::AndroidDriverPatchPass>());
 }
 // UE Change End: Added support for Android driver patch pass to fix platform specific issues
+
+// UE Change Begin: Store a null value into every fragment output the shader declares but never writes
+Optimizer::PassToken CreatePatchMissingFragmentOutputsPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::PatchMissingFragmentOutputsPass>());
+}
+// UE Change End
 
 // UE Change Begin: Added support for reducing const arrays to structs
 Optimizer::PassToken CreateReduceConstArrayToStructPass() {

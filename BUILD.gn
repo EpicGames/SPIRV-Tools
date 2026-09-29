@@ -595,6 +595,8 @@ static_library("spvtools_opt") {
     "source/opt/pass_manager.cpp",
     "source/opt/pass_manager.h",
     "source/opt/passes.h",
+    "source/opt/patch_missing_fragment_outputs_pass.cpp",
+    "source/opt/patch_missing_fragment_outputs_pass.h",
     "source/opt/private_to_local_pass.cpp",
     "source/opt/private_to_local_pass.h",
     "source/opt/propagator.cpp",
