@@ -14,6 +14,9 @@
 
 #include "source/opt/redundancy_elimination.h"
 
+#include <unordered_map>
+#include <vector>
+
 #include "source/opt/value_number_table.h"
 
 namespace spvtools {
@@ -42,29 +45,67 @@ Pass::Status RedundancyEliminationPass::Process() {
 
 bool RedundancyEliminationPass::EliminateRedundanciesFrom(
     DominatorTreeNode* bb, const ValueNumberTable& vnTable) {
-  struct State {
+  // UE Change Begin: Scoped value table. Walk the dominator tree depth first
+  // with a single value->id map and an undo log, instead of copying the whole
+  // map once per dominator tree node (which was ~99% of this pass' time on
+  // large shaders). Values made available by a block are removed again when
+  // the walk leaves that block's dominator subtree.
+  std::unordered_map<uint32_t, uint32_t> value_to_id;
+  std::vector<uint32_t> inserted_values;  // undo log
+  struct Frame {
     DominatorTreeNode* node;
-    std::map<uint32_t, uint32_t> value_to_id_map;
+    size_t next_child;
+    size_t undo_mark;
   };
-  std::vector<State> todo;
-
-  // UE Change Begin: presize vector, saves 50+% on larger shaders
-  // Holds exactly one State per node in the dominator subtree rooted at |bb|. 
-  size_t node_count = 0;
-  for (auto it = bb->df_begin(); it != bb->df_end(); ++it) ++node_count;
-  todo.reserve(node_count);
-  // UE Change End: presize vector, saves 50+% on larger shaders
-
-  todo.push_back({bb, std::map<uint32_t, uint32_t>()});
+  std::vector<Frame> stack;
   bool modified = false;
-  for (size_t next_node = 0; next_node < todo.size(); next_node++) {
-    modified |= EliminateRedundanciesInBB(todo[next_node].node->bb_, vnTable,
-                                          &todo[next_node].value_to_id_map);
-    for (DominatorTreeNode* child : todo[next_node].node->children_) {
-      todo.push_back({child, todo[next_node].value_to_id_map});
+
+  auto process_block = [this, &vnTable, &value_to_id, &inserted_values,
+                        &modified](BasicBlock* block) {
+    block->ForEachInst([this, &vnTable, &value_to_id, &inserted_values,
+                        &modified](Instruction* inst) {
+      if (inst->result_id() == 0) {
+        return;
+      }
+      uint32_t value = vnTable.GetValueNumber(inst);
+      if (value == 0) {
+        return;
+      }
+      auto candidate = value_to_id.insert({value, inst->result_id()});
+      if (candidate.second) {
+        inserted_values.push_back(value);
+      } else {
+        context()->KillNamesAndDecorates(inst);
+        context()->ReplaceAllUsesWith(inst->result_id(),
+                                      candidate.first->second);
+        context()->KillInst(inst);
+        modified = true;
+      }
+    });
+  };
+
+  stack.push_back({bb, 0, 0});
+  process_block(bb->bb_);
+  while (!stack.empty()) {
+    DominatorTreeNode* node = stack.back().node;
+    const size_t child_index = stack.back().next_child;
+    if (child_index < node->children_.size()) {
+      stack.back().next_child = child_index + 1;
+      DominatorTreeNode* child = node->children_[child_index];
+      stack.push_back({child, 0, inserted_values.size()});
+      process_block(child->bb_);
+    } else {
+      // Leaving |node|: drop the values its block made available.
+      const size_t undo_mark = stack.back().undo_mark;
+      while (inserted_values.size() > undo_mark) {
+        value_to_id.erase(inserted_values.back());
+        inserted_values.pop_back();
+      }
+      stack.pop_back();
     }
   }
   return modified;
+  // UE Change End: Scoped value table.
 }
 }  // namespace opt
 }  // namespace spvtools

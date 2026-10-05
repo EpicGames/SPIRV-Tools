@@ -567,10 +567,15 @@ void LoopUnrollerUtilsImpl::RemoveDeadInstructions() {
 }
 
 void LoopUnrollerUtilsImpl::ReplaceInductionUseWithFinalValue(Loop* loop) {
+  // UE Change Begin: incremental CFG maintenance. The CFG is kept up to date
+  // while unrolling (see CopyBody, FoldConditionBlock, CloseUnrolledLoop), so
+  // it does not have to be rebuilt from scratch for every unrolled loop.
   context_->InvalidateAnalysesExceptFor(
       IRContext::Analysis::kAnalysisLoopAnalysis |
       IRContext::Analysis::kAnalysisDefUse |
-      IRContext::Analysis::kAnalysisInstrToBlockMapping);
+      IRContext::Analysis::kAnalysisInstrToBlockMapping |
+      IRContext::Analysis::kAnalysisCFG);
+  // UE Change End: incremental CFG maintenance
 
   std::vector<Instruction*> inductions;
   loop->GetInductionVariables(inductions);
@@ -624,9 +629,12 @@ bool LoopUnrollerUtilsImpl::FullyUnroll(Loop* loop) {
 
   RemoveDeadInstructions();
   // Invalidate all analyses.
+  // UE Change Begin: incremental CFG maintenance (keep the CFG).
   context_->InvalidateAnalysesExceptFor(
       IRContext::Analysis::kAnalysisLoopAnalysis |
-      IRContext::Analysis::kAnalysisDefUse);
+      IRContext::Analysis::kAnalysisDefUse |
+      IRContext::Analysis::kAnalysisCFG);
+  // UE Change End: incremental CFG maintenance
   return true;
 }
 
@@ -715,8 +723,20 @@ bool LoopUnrollerUtilsImpl::CopyBody(Loop* loop, bool eliminate_conditions) {
 
   // Set the previous latch block to point to the new header.
   Instruction* latch_branch = state_.previous_latch_block_->terminator();
+  // UE Change Begin: incremental CFG maintenance
+  const uint32_t previous_latch_target =
+      latch_branch->GetSingleWordInOperand(0);
+  // UE Change End: incremental CFG maintenance
   latch_branch->SetInOperand(0, {state_.new_header_block->id()});
   context_->UpdateDefUse(latch_branch);
+  // UE Change Begin: incremental CFG maintenance
+  if (context_->AreAnalysesValid(IRContext::Analysis::kAnalysisCFG)) {
+    context_->cfg()->RemoveEdge(state_.previous_latch_block_->id(),
+                                previous_latch_target);
+    context_->cfg()->AddEdge(state_.previous_latch_block_->id(),
+                             state_.new_header_block->id());
+  }
+  // UE Change End: incremental CFG maintenance
 
   // As the algorithm copies the original loop blocks exactly, the tail of the
   // latch block on iterations after the first one will be a branch to the new
@@ -762,6 +782,15 @@ bool LoopUnrollerUtilsImpl::CopyBody(Loop* loop, bool eliminate_conditions) {
     RemapOperands(pair.second);
   }
 
+  // UE Change Begin: incremental CFG maintenance. The copies now have their
+  // final terminators, register them (ids and predecessor lists).
+  if (context_->AreAnalysesValid(IRContext::Analysis::kAnalysisCFG)) {
+    for (auto& pair : state_.new_blocks) {
+      context_->cfg()->RegisterBlock(pair.second);
+    }
+  }
+  // UE Change End: incremental CFG maintenance
+
   for (Instruction* dead_phi : state_.new_phis_)
     invalidated_instructions_.push_back(dead_phi);
 
@@ -790,6 +819,21 @@ bool LoopUnrollerUtilsImpl::FoldConditionBlock(BasicBlock* condition_block,
   DebugScope scope = old_branch.GetDebugScope();
   const std::vector<Instruction> lines = old_branch.dbg_line_insts();
 
+  // UE Change Begin: incremental CFG maintenance. Only the original condition
+  // block is known to the CFG at this point; copies are registered after
+  // their operands have been remapped. Drop the edge to the abandoned target.
+  if (context_->AreAnalysesValid(IRContext::Analysis::kAnalysisCFG) &&
+      condition_block == loop_condition_block_ &&
+      old_branch.opcode() == spv::Op::OpBranchConditional) {
+    for (uint32_t op = 1; op <= 2; ++op) {
+      const uint32_t target = old_branch.GetSingleWordInOperand(op);
+      if (target != new_target) {
+        context_->cfg()->RemoveEdge(condition_block->id(), target);
+      }
+    }
+  }
+  // UE Change End: incremental CFG maintenance
+
   context_->KillInst(&old_branch);
   // Add the new unconditional branch to the merge block.
   InstructionBuilder builder(
@@ -815,8 +859,20 @@ void LoopUnrollerUtilsImpl::CloseUnrolledLoop(Loop* loop) {
   // Remove the final backedge to the header and make it point instead to the
   // merge block.
   Instruction* latch_instruction = state_.previous_latch_block_->terminator();
+  // UE Change Begin: incremental CFG maintenance
+  const uint32_t old_latch_target =
+      latch_instruction->GetSingleWordInOperand(0);
+  // UE Change End: incremental CFG maintenance
   latch_instruction->SetInOperand(0, {loop->GetMergeBlock()->id()});
   context_->UpdateDefUse(latch_instruction);
+  // UE Change Begin: incremental CFG maintenance
+  if (context_->AreAnalysesValid(IRContext::Analysis::kAnalysisCFG)) {
+    context_->cfg()->RemoveEdge(state_.previous_latch_block_->id(),
+                                old_latch_target);
+    context_->cfg()->AddEdge(state_.previous_latch_block_->id(),
+                             loop->GetMergeBlock()->id());
+  }
+  // UE Change End: incremental CFG maintenance
 
   // Remove all induction variables as the phis will now be invalid. Replace all
   // uses with the constant initializer value (all uses of phis will be in

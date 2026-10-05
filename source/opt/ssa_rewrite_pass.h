@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "source/opt/basic_block.h"
+#include "source/opt/loop_descriptor.h"
 #include "source/opt/ir_context.h"
 #include "source/opt/mem_pass.h"
 
@@ -265,6 +266,14 @@ class SSARewriter {
   // basic block |block| with value |val_id|.
   BlockDefsMap defs_at_block_;
 
+  // UE Change Begin: loop-invariant shortcut
+  // Blocks that store to each SSA target variable (or define it with an
+  // initializer), and the loop descriptor of the function being rewritten.
+  std::unordered_map<uint32_t, std::vector<BasicBlock*>> def_blocks_;
+  LoopDescriptor* loop_desc_ = nullptr;
+  bool HasDefInsideLoop(uint32_t var_id, const Loop* loop) const;
+  // UE Change End: loop-invariant shortcut
+
   // Map, indexed by Phi ID, holding all the Phi candidates created during SSA
   // rewriting.  |phi_candidates_[id]| returns the Phi candidate whose result
   // is |id|.
@@ -298,6 +307,19 @@ class SSARewritePass : public MemPass {
 
   const char* name() const override { return "ssa-rewrite"; }
   Status Process() override;
+
+  // UE Change Begin: This pass keeps def-use, instruction->block, decorations,
+  // names, types and constants up to date while it works and never changes
+  // the CFG, so the following passes do not need to rebuild them.
+  IRContext::Analysis GetPreservedAnalyses() override {
+    return IRContext::kAnalysisDefUse |
+           IRContext::kAnalysisInstrToBlockMapping |
+           IRContext::kAnalysisDecorations | IRContext::kAnalysisCombinators |
+           IRContext::kAnalysisCFG | IRContext::kAnalysisDominatorAnalysis |
+           IRContext::kAnalysisNameMap | IRContext::kAnalysisConstants |
+           IRContext::kAnalysisTypes;
+  }
+  // UE Change End
 };
 
 }  // namespace opt

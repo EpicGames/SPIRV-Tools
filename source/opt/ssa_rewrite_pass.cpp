@@ -117,13 +117,20 @@ void SSARewriter::ReplacePhiUsersWith(const PhiCandidate& phi_to_remove,
       // |bb|.  We must change this to the replacement.
       WriteVariable(phi_to_remove.var_id(), bb, repl_id);
     } else {
-      // For regular loads, traverse the |load_replacement_| table looking for
-      // instances of |phi_to_remove|.
-      for (auto& it : load_replacement_) {
-        if (it.second == phi_to_remove.result_id()) {
-          it.second = repl_id;
+      // UE Change Begin: The users list of a Phi candidate holds every load
+      // whose replacement currently is that candidate (ProcessLoad registers
+      // the load, and the redirect below keeps the invariant), so update the
+      // entry directly instead of scanning the whole |load_replacement_| table
+      // for every user.
+      auto it = load_replacement_.find(user_id);
+      if (it != load_replacement_.end() &&
+          it->second == phi_to_remove.result_id()) {
+        it->second = repl_id;
+        if (PhiCandidate* repl_phi = GetPhiCandidate(repl_id)) {
+          repl_phi->AddUser(user_id);
         }
       }
+      // UE Change End
     }
   }
 }
@@ -255,6 +262,17 @@ uint32_t SSARewriter::GetValueAtBlock(uint32_t var_id, BasicBlock* bb) {
   return 0;
 }
 
+// UE Change Begin: loop-invariant shortcut
+bool SSARewriter::HasDefInsideLoop(uint32_t var_id, const Loop* loop) const {
+  auto it = def_blocks_.find(var_id);
+  if (it == def_blocks_.end()) return false;
+  for (const BasicBlock* def_bb : it->second) {
+    if (loop->IsInsideLoop(def_bb->id())) return true;
+  }
+  return false;
+}
+// UE Change End: loop-invariant shortcut
+
 uint32_t SSARewriter::GetReachingDef(uint32_t var_id, BasicBlock* bb) {
   // If |var_id| has a definition in |bb|, return it.
   uint32_t val_id = GetValueAtBlock(var_id, bb);
@@ -266,6 +284,54 @@ uint32_t SSARewriter::GetReachingDef(uint32_t var_id, BasicBlock* bb) {
     // If |bb| has exactly one predecessor, we look for |var_id|'s definition
     // there.
     val_id = GetReachingDef(var_id, pass_->cfg()->block(predecessors[0]));
+  } else if (predecessors.size() > 1 && loop_desc_ != nullptr &&
+             (*loop_desc_)[bb->id()] != nullptr &&
+             (*loop_desc_)[bb->id()]->GetHeaderBlock() == bb &&
+             !HasDefInsideLoop(var_id, (*loop_desc_)[bb->id()])) {
+    // UE Change Begin: loop-invariant shortcut.
+    // |bb| is a loop header and |var_id| is never stored inside the loop, so
+    // the value flowing around the back edges is the value entering the loop.
+    // Build a complete Phi candidate right away (back-edge arguments refer to
+    // the candidate itself) instead of an incomplete one. The incomplete Phi
+    // would otherwise be completed at the very end by walking every block of
+    // the loop body backwards for this variable, creating a trivial Phi at
+    // every join block on the way; on large inlined shaders that flood is the
+    // bulk of this pass.
+    const Loop* loop = (*loop_desc_)[bb->id()];
+    bool all_outside_preds_sealed = true;
+    for (uint32_t pred : predecessors) {
+      if (!loop->IsInsideLoop(pred) &&
+          !IsBlockSealed(pass_->cfg()->block(pred))) {
+        all_outside_preds_sealed = false;
+        break;
+      }
+    }
+    PhiCandidate* phi_candidate = CreatePhiCandidate(var_id, bb);
+    if (phi_candidate == nullptr) return 0;
+    WriteVariable(var_id, bb, phi_candidate->result_id());
+    if (all_outside_preds_sealed) {
+      for (uint32_t pred : predecessors) {
+        uint32_t arg_id = phi_candidate->result_id();
+        if (!loop->IsInsideLoop(pred)) {
+          arg_id = GetReachingDef(var_id, pass_->cfg()->block(pred));
+          if (arg_id == 0) return 0;
+          PhiCandidate* defining_phi = GetPhiCandidate(arg_id);
+          if (defining_phi && defining_phi != phi_candidate) {
+            defining_phi->AddUser(phi_candidate->result_id());
+          }
+        }
+        phi_candidate->phi_args().push_back(arg_id);
+      }
+      val_id = TryRemoveTrivialPhi(phi_candidate);
+      if (val_id == phi_candidate->result_id()) {
+        phi_candidate->MarkComplete();
+        phis_to_generate_.push_back(phi_candidate);
+      }
+    } else {
+      // Fall back to the regular (possibly incomplete) Phi.
+      val_id = AddPhiOperands(phi_candidate);
+    }
+    // UE Change End: loop-invariant shortcut.
   } else if (predecessors.size() > 1) {
     // If there is more than one predecessor, this is a join block which may
     // require a Phi instruction.  This will act as |var_id|'s current
@@ -658,6 +724,28 @@ Pass::Status SSARewriter::RewriteFunctionIntoSSA(Function* fp) {
 
   // Collect variables that can be converted into SSA IDs.
   pass_->CollectTargetVars(fp);
+
+  // UE Change Begin: loop-invariant shortcut. Record where each target
+  // variable is defined and get the loop structure of the function.
+  def_blocks_.clear();
+  for (auto& bb : *fp) {
+    for (auto& inst : bb) {
+      uint32_t var_id = 0;
+      if (inst.opcode() == spv::Op::OpStore) {
+        (void)pass_->GetPtr(&inst, &var_id);
+      } else if (inst.opcode() == spv::Op::OpVariable &&
+                 inst.NumInOperands() >= 2) {
+        var_id = inst.result_id();
+      } else {
+        continue;
+      }
+      if (var_id != 0 && pass_->IsTargetVar(var_id)) {
+        def_blocks_[var_id].push_back(&bb);
+      }
+    }
+  }
+  loop_desc_ = pass_->context()->GetLoopDescriptor(fp);
+  // UE Change End: loop-invariant shortcut
 
   // Generate all the SSA replacements and Phi candidates. This will
   // generate incomplete and trivial Phis.
