@@ -785,6 +785,21 @@ Optimizer::PassToken CreateFixStorageClassPass();
 Optimizer::PassToken CreateFixImageTexelPointerPass();
 // UE Change End: Fix invalid OpStore to an object of type OpTypeImage
 
+// UE Change Begin: Fix invalid OpPhi of OpTypeImage
+// Create a pass to remove OpPhi instructions that merge an image, a sampler or
+// a sampled image, which is invalid in shaders, when every value reaching them
+// is the same descriptor.  HLSL lets resources be copied by value, including as
+// struct members, so assigning such a struct in control flow makes the SSA
+// rewrite passes merge the resource with OpPhi.  Every load of an image gets
+// its own value number, and cycles of OpPhi instructions are not folded, so no
+// other pass removes these.  Each OpPhi is replaced with the single value
+// reaching it, or with a new load of the descriptor.
+// Must run after the SSA rewrite passes, which create these OpPhi instructions,
+// and before the dead code elimination, which removes the loads they leave
+// behind.
+Optimizer::PassToken CreateFixImagePhiPass();
+// UE Change End: Fix invalid OpPhi of OpTypeImage
+
 // Creates a graphics robust access pass.
 //
 // This pass injects code to clamp indexed accesses to buffers and internal

@@ -110,6 +110,9 @@ class IRContext {
         id_to_name_(nullptr),
         max_id_bound_(kDefaultMaxIdBound),
         preserve_bindings_(false),
+// UE Change Begin: Allow preserving unused inputs in shaders, used for OpenGL to match input/outputs
+        preserve_storage_input_(false),
+// UE Change End: Allow preserving unused inputs in shaders, used for OpenGL to match input/outputs
         preserve_spec_constants_(false),
         id_overflow_(false) {
     SetContextMessageConsumer(syntax_context_, consumer_);
@@ -129,6 +132,9 @@ class IRContext {
         id_to_name_(nullptr),
         max_id_bound_(kDefaultMaxIdBound),
         preserve_bindings_(false),
+// UE Change Begin: Allow preserving unused inputs in shaders, used for OpenGL to match input/outputs
+        preserve_storage_input_(false),
+// UE Change End: Allow preserving unused inputs in shaders, used for OpenGL to match input/outputs
         preserve_spec_constants_(false),
         id_overflow_(false) {
     SetContextMessageConsumer(syntax_context_, consumer_);
